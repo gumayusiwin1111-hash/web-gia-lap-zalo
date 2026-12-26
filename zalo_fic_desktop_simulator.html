@@ -171,7 +171,7 @@
       <header class="h-[64px] bg-white border-b border-slate-200 px-4 flex items-center gap-3 shrink-0">
         <div id="room-header-avatar" class="shrink-0"></div>
         <div class="flex-1 min-w-0">
-          <div id="room-header-name" onclick="openRoomSettingsModal()" class="font-semibold text-[16px] text-zalo-text leading-tight truncate cursor-pointer hover:text-zalo-blue">Tên đoạn chat</div>
+          <div id="room-header-name" onclick="startInlineAliasEdit()" title="Hover/Click để đặt biệt danh theo POV" class="group inline-flex items-center gap-1.5 font-semibold text-[16px] text-zalo-text leading-tight truncate cursor-pointer hover:text-zalo-blue"><span id="room-header-name-text" class="truncate">Tên đoạn chat</span><i class="fa-solid fa-pen text-[11px] opacity-0 group-hover:opacity-100 transition-opacity text-slate-400 shrink-0"></i></div>
           <div id="room-header-sub" onclick="editRoomSubtitleInline()" title="Click để sửa nhanh trạng thái" class="text-[12px] text-slate-500 leading-tight truncate mt-0.5 cursor-pointer hover:underline">Truy cập 5 giờ trước</div>
         </div>
         <div class="flex items-center gap-1 shrink-0 text-slate-600">
@@ -811,6 +811,85 @@
 
     const uid = (p = 'id') => `${p}_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
     const getChar = (id) => state.characters.find(c => c.id === id) || { id, name: 'Ẩn danh', color: '#94A3B8', avatar: null };
+
+    // --- POV Aliases (shared across all rooms per POV) ---
+    function ensureAliases() {
+      if (!state.aliases || typeof state.aliases !== 'object') {
+        state.aliases = {};
+      }
+    }
+
+    function getCharDisplayName(charId, povId = state.currentUserId) {
+      const baseName = getChar(charId)?.name || 'Ẩn danh';
+      if (!charId || charId === povId) return baseName;
+      ensureAliases();
+      const alias = state.aliases[povId]?.[charId];
+      return (alias && alias.trim()) ? alias.trim() : baseName;
+    }
+
+    function setCharAlias(targetCharId, aliasText, povId = state.currentUserId) {
+      if (!targetCharId || targetCharId === povId) return;
+      ensureAliases();
+      if (!state.aliases[povId]) state.aliases[povId] = {};
+      const cleaned = (aliasText || '').trim();
+      if (cleaned) state.aliases[povId][targetCharId] = cleaned;
+      else delete state.aliases[povId][targetCharId];
+      if (typeof window.scheduleSaveAliasesToCloud === 'function') {
+        window.scheduleSaveAliasesToCloud();
+      }
+    }
+
+    function getDmOtherCharId(room) {
+      if (!room || room.type !== 'dm' || room.isCloud) return null;
+      return room.members.find(id => id !== state.currentUserId) || null;
+    }
+
+    function startInlineAliasEdit() {
+      const room = getRoom(state.activeRoomId);
+      const otherId = getDmOtherCharId(room);
+      if (!otherId) {
+        openRoomSettingsModal();
+        return;
+      }
+
+      const nameEl = document.getElementById('room-header-name');
+      if (!nameEl || nameEl.querySelector('input')) return;
+
+      const povId = state.currentUserId;
+      const povName = getChar(povId).name;
+      const baseName = getChar(otherId).name;
+      const currentAlias = state.aliases?.[povId]?.[otherId] || '';
+
+      const input = document.createElement('input');
+      input.type = 'text';
+      input.value = currentAlias;
+      input.placeholder = `Biệt danh (${povName} gọi ${baseName})`;
+      input.className = 'w-full max-w-[220px] bg-white text-slate-900 text-[13.5px] font-semibold px-2 py-0.5 rounded border border-sky-400 outline-none';
+
+      let finished = false;
+      const finish = (save) => {
+        if (finished) return;
+        finished = true;
+        if (save) {
+          setCharAlias(otherId, input.value, povId);
+          const nextVal = input.value.trim();
+          showToast(nextVal ? `Đã đặt biệt danh "${nextVal}" (POV ${povName})` : `Đã xóa biệt danh, về "${baseName}"`);
+        }
+        renderAll();
+      };
+
+      input.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') { e.preventDefault(); finish(true); }
+        if (e.key === 'Escape') { e.preventDefault(); finish(false); }
+      });
+      input.addEventListener('blur', () => finish(true));
+
+      nameEl.innerHTML = '';
+      nameEl.appendChild(input);
+      input.focus();
+      input.select();
+    }
+
     const getRoom = (id) => state.rooms.find(r => r.id === id);
     const getInitials = (n) => (n || '?').trim().split(/\s+/).slice(-1)[0].charAt(0).toUpperCase();
     const nowTime = () => { const d = new Date(); return `${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`; };
@@ -834,7 +913,7 @@
       if (room.type === 'group') return { name: room.name || 'Nhóm không tên', subtitle: room.subtitle || `${room.members.length} thành viên`, avatarObj: { name: room.name || 'G', color: '#0091FF', avatar: room.avatar } };
       const otherId = room.members.find(id => id !== state.currentUserId) || room.members[0];
       const other = getChar(otherId);
-      return { name: other.name, subtitle: room.subtitle || 'Truy cập 5 giờ trước', avatarObj: other };
+      return { name: getCharDisplayName(otherId, state.currentUserId), subtitle: room.subtitle || 'Truy cập 5 giờ trước', avatarObj: other };
     }
 
     function toggleRightPanel() { document.getElementById('right-panel').classList.toggle('hidden'); }
@@ -973,7 +1052,7 @@
       document.getElementById('room-header-avatar').innerHTML = r.isCloud
         ? `<div class="w-10 h-10 rounded-full bg-gradient-to-br from-[#009CF9] to-[#0070E0] flex items-center justify-center text-white"><i class="fa-solid fa-cloud"></i></div>`
         : avatarHtml(info.avatarObj, 'w-10 h-10', 'text-sm');
-      document.getElementById('room-header-name').textContent = info.name;
+      const _hdrTextEl = document.getElementById('room-header-name-text'); if (_hdrTextEl) { _hdrTextEl.textContent = info.name; } else { document.getElementById('room-header-name').textContent = info.name; }
       document.getElementById('room-header-sub').textContent = info.subtitle;
       document.getElementById('right-room-summary').innerHTML = `
         ${avatarHtml(info.avatarObj, 'w-14 h-14', 'text-xl')}
@@ -1160,7 +1239,7 @@
             <div class="flex items-end gap-2 max-w-[78%] ${isMe ? 'flex-row-reverse' : 'flex-row'}">
               ${!isMe ? (showAvatar ? `<div class="shrink-0 mb-0.5">${avatarHtml(sender,'w-8 h-8','text-xs')}</div>` : '<div class="w-8 shrink-0"></div>') : ''}
               <div class="relative ${isSticker ? 'px-1' : (isMe ? 'bubble-me rounded-xl rounded-tr-sm' : 'bubble-other rounded-xl rounded-tl-sm')} ${(isCall || isCard) ? 'p-0 overflow-hidden' : (m.type==='image'?'p-1.5 pb-2':'px-3 py-2')}">
-                ${showName && !isCall && !isCard ? `<div class="text-[11px] font-semibold mb-0.5 text-slate-500">${escapeHtml(sender.name)}</div>` : ''}
+                ${showName && !isCall && !isCard ? `<div class="text-[11px] font-semibold mb-0.5 text-slate-500">${escapeHtml(getCharDisplayName(m.senderId, state.currentUserId))}</div>` : ''}
                 ${replyHtml}
                 ${bodyHtml}
                 ${(!isSticker && !isCall && !isCard) ? `<div class="text-[10px] text-slate-400 mt-1 text-left leading-none">${escapeHtml(m.time||'')}</div>` : ''}
@@ -1480,8 +1559,10 @@
       // 2. Highlight @mentions (exact room/global character names + @All)
       const room = getRoom(state.activeRoomId);
       const candidates = getMentionCandidates(room);
+      const baseNames = room ? room.members.map(id => getChar(id)?.name).filter(Boolean) : [];
       const extraAll = ['Tất cả', 'Tat ca', 'all'];
-      const names = [...new Set([...candidates.map(c => c.name), ...extraAll])].sort((a, b) => b.length - a.length);
+      const names = [...new Set([...candidates.map(c => c.name), ...baseNames, ...extraAll])]
+        .sort((a, b) => b.length - a.length);
 
       if (names.length > 0) {
         const pattern = new RegExp('(^|[\\s(\\[])@(' + names.map(n => escapeRegex(escapeHtml(n))).join('|') + ')(?=$|[\\s.,!?;:)\\]<])', 'gi');
