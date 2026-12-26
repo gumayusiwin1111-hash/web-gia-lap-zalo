@@ -1046,6 +1046,7 @@
       toggleMentionPicker(false);
       showToast(`Đã đổi góc nhìn sang: ${getChar(charId).name} (Tôi)`);
       renderAll();
+      if (typeof window.scheduleSaveRoomsToCloud === 'function') window.scheduleSaveRoomsToCloud();
     }
 
     function renderStudioCharacters() {
@@ -1140,6 +1141,7 @@
       if (!r) return;
       const next = prompt('Sửa trạng thái phụ:', r.subtitle || '');
       if (next !== null) { r.subtitle = next.trim(); renderRoomHeader(); }
+      if (typeof window.scheduleSaveRoomsToCloud === 'function') window.scheduleSaveRoomsToCloud();
     }
 
     function renderSenderSelector() {
@@ -1189,6 +1191,7 @@
       r.seenBy = r.seenBy || [];
       r.seenBy = r.seenBy.includes(id) ? r.seenBy.filter(x => x !== id) : [...r.seenBy, id];
       renderMessages(); renderSeenToggleButton(); renderStudioSeenPanel();
+      if (typeof window.scheduleSaveRoomsToCloud === 'function') window.scheduleSaveRoomsToCloud();
     }
 
     function toggleRoomSeen() {
@@ -1199,12 +1202,14 @@
       const anySeen = others.some(id => r.seenBy.includes(id));
       r.seenBy = anySeen ? r.seenBy.filter(id => !others.includes(id)) : Array.from(new Set([...r.seenBy, ...others]));
       renderMessages(); renderSeenToggleButton(); renderStudioSeenPanel();
+      if (typeof window.scheduleSaveRoomsToCloud === 'function') window.scheduleSaveRoomsToCloud();
     }
 
     function toggleReaction(msgId) {
       const r = getRoom(state.activeRoomId);
       const m = r?.messages.find(x => x.id === msgId);
       if (m) { m.reacted = !m.reacted; renderMessages(); }
+      if (typeof window.scheduleSaveRoomsToCloud === 'function') window.scheduleSaveRoomsToCloud();
     }
 
     function renderMessages() {
@@ -1505,6 +1510,7 @@
       if (state.currentUserId === id) state.currentUserId = state.characters[0].id;
       state.rooms.forEach(r => r.members = r.members.filter(mid => mid !== id));
       renderAll();
+      if (typeof window.scheduleSaveRoomsToCloud === 'function') window.scheduleSaveRoomsToCloud();
     }
 
     // Auth UI helpers
@@ -1803,6 +1809,7 @@
       const fileType = document.getElementById('file-type-select').value;
       r.messages.push({ id: uid('m'), type: 'file', senderId: state.composerSenderId, fileType, fileName: document.getElementById('file-name-input').value.trim() || 'Tai_lieu.docx', fileSize: document.getElementById('file-size-input').value.trim() || '120 KB', fileStatus: document.getElementById('file-status-select').value, fileContent: fileType === 'md' ? document.getElementById('file-content-input').value : '', time: nowTime(), status: 'seen', reacted: false });
       closeModal('modal-file'); renderMessages(); renderChatList(); scrollToBottom();
+      if (typeof window.scheduleSaveRoomsToCloud === 'function') window.scheduleSaveRoomsToCloud();
     }
     function openLinkModal() { if (!getRoom(state.activeRoomId)) return; document.getElementById('link-url-input').value = 'https://www.wattpad.com/user/donutstore'; document.getElementById('link-title-input').value = 'donutstore - Wattpad'; document.getElementById('link-desc-input').value = '2907 🐰🐥 tiệm bánh lười...'; document.getElementById('link-domain-input').value = 'www.wattpad.com'; document.getElementById('link-thumb-input').value = ''; openModal('modal-link'); }
     function sendLinkMessage() {
@@ -1810,12 +1817,14 @@
       const url = document.getElementById('link-url-input').value.trim(); if (!url) return showToast('Hãy nhập đường dẫn URL!');
       r.messages.push({ id: uid('m'), type: 'link', senderId: state.composerSenderId, url, title: document.getElementById('link-title-input').value.trim(), desc: document.getElementById('link-desc-input').value.trim(), domain: document.getElementById('link-domain-input').value.trim(), thumb: document.getElementById('link-thumb-input').value.trim(), time: nowTime(), status: 'seen', reacted: false });
       closeModal('modal-link'); renderMessages(); renderChatList(); scrollToBottom();
+      if (typeof window.scheduleSaveRoomsToCloud === 'function') window.scheduleSaveRoomsToCloud();
     }
     function openCardModal() { if (!getRoom(state.activeRoomId)) return; document.getElementById('card-name-input').value = 'AB'; document.getElementById('card-phone-input').value = '090xxxxxxx'; document.getElementById('card-avatar-input').value = ''; openModal('modal-card'); }
     function sendCardMessage() {
       const r = getRoom(state.activeRoomId); if (!r) return;
       r.messages.push({ id: uid('m'), type: 'card', senderId: state.composerSenderId, name: document.getElementById('card-name-input').value.trim() || 'AB', phone: document.getElementById('card-phone-input').value.trim() || '090xxxxxxx', avatar: document.getElementById('card-avatar-input').value.trim(), time: nowTime(), status: 'seen', reacted: false });
       closeModal('modal-card'); renderMessages(); renderChatList(); scrollToBottom();
+      if (typeof window.scheduleSaveRoomsToCloud === 'function') window.scheduleSaveRoomsToCloud();
     }
 
     window.addEventListener('DOMContentLoaded', () => {
@@ -1970,6 +1979,7 @@
 
         const charsCol = collection(db, 'artifacts', appId, 'users', user.uid, 'characters');
         unsubscribeChars = onSnapshot(charsCol, (snapshot) => {
+          markCharactersReady();
           const loaded = [];
           snapshot.forEach((docSnap) => {
             const data = docSnap.data();
@@ -2007,9 +2017,11 @@
       };
 let isApplyingCloudRooms = false;
       let roomSaveTimer = null;
+      let roomsReadyUid = null; // chỉ cho lưu sau khi đã tải xong lịch sử của tài khoản
+      let markCharactersReady = () => {};
 
       window.saveRoomsToCloud = async (roomsData) => {
-        if (!currentUser || currentUser.isAnonymous || isApplyingCloudRooms) return;
+        if (!currentUser || currentUser.isAnonymous || isApplyingCloudRooms || roomsReadyUid !== currentUser.uid) return;
         try {
           const ref = doc(db, 'artifacts', appId, 'users', currentUser.uid, 'fic_state', 'rooms');
           await setDoc(ref, {
@@ -2021,6 +2033,7 @@ let isApplyingCloudRooms = false;
           });
         } catch (err) {
           console.warn('Lưu lịch sử chat lên Cloud lỗi (có thể do ảnh quá nặng):', err);
+          showToast('Chưa lưu được lịch sử lên Cloud (có thể do ảnh quá nặng)!');
         }
       };
 
@@ -2033,11 +2046,11 @@ let isApplyingCloudRooms = false;
       };
 
       async function loadRoomsFromCloud(user) {
-        if (!user || user.isAnonymous) return;
+        if (!user || user.isAnonymous) return false;
         try {
           const ref = doc(db, 'artifacts', appId, 'users', user.uid, 'fic_state', 'rooms');
           const snap = await getDoc(ref);
-          if (!snap.exists()) return;
+          if (!snap.exists()) return true;
           const data = snap.data() || {};
           // Document cũ chưa có trường aliases thì coi như chưa đặt biệt danh
           state.aliases = (data.aliases && typeof data.aliases === 'object') ? data.aliases : {};
@@ -2054,9 +2067,11 @@ let isApplyingCloudRooms = false;
             if (typeof scrollToBottom === 'function') scrollToBottom();
             isApplyingCloudRooms = false;
           }
+          return true;
         } catch (err) {
           isApplyingCloudRooms = false;
           console.warn('Tải lịch sử chat từ Cloud lỗi:', err);
+          return false;
         }
       }
 
@@ -2106,6 +2121,9 @@ let isApplyingCloudRooms = false;
 
       (async () => {
         try {
+          // Đợi Firebase khôi phục phiên đã lưu; chỉ đăng nhập khách khi chưa có ai đăng nhập
+          await auth.authStateReady();
+          if (auth.currentUser) return;
           if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
             await signInWithCustomToken(auth, __initial_auth_token);
           } else {
@@ -2116,10 +2134,15 @@ let isApplyingCloudRooms = false;
 
       onAuthStateChanged(auth, async (user) => {
         currentUser = user;
+        roomsReadyUid = null;
         updateAuthUI(user);
+        const charactersReady = new Promise((resolve) => { markCharactersReady = resolve; setTimeout(resolve, 5000); });
         subscribeCharacters(user);
         if (user && !user.isAnonymous) {
-          await loadRoomsFromCloud(user);
+          await charactersReady;
+          if (currentUser !== user) return;
+          if (await loadRoomsFromCloud(user)) roomsReadyUid = user.uid;
+          else showToast('Không tải được lịch sử Cloud. Tạm ngưng lưu để tránh ghi đè, hãy tải lại trang.');
         }
       });
     } else {
