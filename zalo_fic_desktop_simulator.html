@@ -142,7 +142,7 @@
       <div class="px-3.5 py-3 flex items-center gap-2 shrink-0">
         <div class="flex-1 bg-[#EAEDF0] rounded-md px-2.5 py-1.5 flex items-center gap-2">
           <i class="fa-solid fa-magnifying-glass text-slate-500 text-xs"></i>
-          <input id="search-input" type="text" placeholder="Tìm kiếm" oninput="renderChatList()" class="bg-transparent text-[13px] text-zalo-text placeholder-slate-500 flex-1 outline-none">
+          <input id="search-input" type="text" name="chat-search" autocomplete="off" readonly onpointerdown="this.readOnly=false" onfocus="this.readOnly=false" onblur="this.readOnly=true" placeholder="Tìm kiếm" oninput="renderChatList()" class="bg-transparent text-[13px] text-zalo-text placeholder-slate-500 flex-1 outline-none">
         </div>
         <button onclick="openNewRoomModal('dm')" title="Tạo chat 1-1 mới" class="p-1.5 text-slate-600 hover:bg-slate-100 rounded-md transition">
           <i class="fa-solid fa-user-plus text-sm"></i>
@@ -202,6 +202,9 @@
               <rect x="2" y="6" width="14" height="12" rx="3" ry="3"/>
               <path d="M16 10l5.2-3.1a1 1 0 0 1 1.5.86v8.48a1 1 0 0 1-1.5.86L16 14"/>
             </svg>
+          </button>
+          <button onclick="openRoomSettingsModal()" title="Cài đặt / Xóa đoạn chat" class="p-2 rounded-md hover:bg-slate-100 transition">
+            <i class="fa-solid fa-list text-[15px]"></i>
           </button>
           <button onclick="toggleRightPanel()" title="Thông tin hội thoại & Studio" class="p-2 rounded-md hover:bg-slate-100 transition">
             <i class="fa-solid fa-table-columns text-[15px]"></i>
@@ -367,11 +370,11 @@
         </div>
         <div>
           <label class="block text-xs font-semibold text-slate-600 mb-1">Email</label>
-          <input type="email" id="auth-email-input" placeholder="ban@example.com" class="w-full border border-slate-200 rounded-xl px-3 py-2 text-sm outline-none focus:border-zalo-blue">
+          <input type="email" id="auth-email-input" name="email" autocomplete="username" placeholder="ban@example.com" class="w-full border border-slate-200 rounded-xl px-3 py-2 text-sm outline-none focus:border-zalo-blue">
         </div>
         <div>
           <label class="block text-xs font-semibold text-slate-600 mb-1">Mật khẩu (ít nhất 6 ký tự)</label>
-          <input type="password" id="auth-password-input" placeholder="••••••" class="w-full border border-slate-200 rounded-xl px-3 py-2 text-sm outline-none focus:border-zalo-blue" onkeydown="if(event.key==='Enter') submitAuthForm()">
+          <input type="password" id="auth-password-input" name="password" autocomplete="current-password" placeholder="••••••" class="w-full border border-slate-200 rounded-xl px-3 py-2 text-sm outline-none focus:border-zalo-blue" onkeydown="if(event.key==='Enter') submitAuthForm()">
         </div>
         <div id="auth-error-msg" class="hidden text-[11px] text-rose-600 bg-rose-50 border border-rose-200 rounded-lg px-3 py-2"></div>
         <button type="button" id="auth-submit-btn" onclick="submitAuthForm()" class="w-full py-2.5 text-xs font-semibold bg-zalo-blue hover:bg-zalo-dark text-white rounded-xl transition">
