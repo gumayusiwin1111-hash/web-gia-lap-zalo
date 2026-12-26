@@ -184,7 +184,7 @@
           <i class="fa-solid fa-chevron-left text-[17px]"></i>
         </button>
         <div class="flex-1 min-w-0">
-          <div id="room-header-name" onclick="editRoomNameInline()" title="Bấm để đổi biệt danh / tên nhóm" class="font-semibold text-[16px] leading-tight truncate cursor-pointer hover:underline">Tên đoạn chat</div>
+          <div id="room-header-name" onclick="openRoomSettingsModal()" class="font-semibold text-[16px] leading-tight truncate cursor-pointer">Tên đoạn chat</div>
           <div id="room-header-sub" onclick="editRoomSubtitleInline()" title="Click để sửa nhanh trạng thái" class="text-[11.5px] text-white/85 leading-tight truncate mt-0.5 cursor-pointer hover:underline">Truy cập 5 giờ trước</div>
         </div>
         <div class="flex items-center gap-1 shrink-0">
@@ -1011,91 +1011,11 @@
       const otherId = room.members.find(id => id !== state.currentUserId) || room.members[0];
       const other = getChar(otherId);
       return {
-        name: getCharNameInRoom(otherId, room, state.currentUserId),
+        name: other.name,
         subtitle: room.subtitle || 'Truy cập 5 giờ trước',
         avatarObj: other
       };
     }
-
-function normalizeRoomAliases(room) {
-  if (!room) return {};
-  if (!room.aliases || typeof room.aliases !== 'object') {
-    room.aliases = {};
-    return room.aliases;
-  }
-  const legacyEntries = Object.entries(room.aliases).filter(([, v]) => typeof v === 'string');
-  if (legacyEntries.length > 0) {
-    const povId = state.currentUserId || 'default';
-    if (!room.aliases[povId] || typeof room.aliases[povId] !== 'object') {
-      room.aliases[povId] = {};
-    }
-    for (const [charId, alias] of legacyEntries) {
-      if (!room.aliases[povId][charId]) room.aliases[povId][charId] = alias;
-      delete room.aliases[charId];
-    }
-  }
-  return room.aliases;
-}
-
-function getCharNameInRoom(charId, room, povId = state.currentUserId) {
-  const baseName = getChar(charId)?.name || 'Ẩn danh';
-  if (!room) return baseName;
-  const map = normalizeRoomAliases(room);
-  const povMap = map[povId];
-  const alias = povMap && typeof povMap === 'object' ? povMap[charId] : '';
-  return (alias && alias.trim()) ? alias.trim() : baseName;
-}
-
-function setRoomCharAlias(roomId, charId, aliasName, povId = state.currentUserId) {
-  const room = getRoom(roomId);
-  if (!room) return;
-  const map = normalizeRoomAliases(room);
-  if (!map[povId] || typeof map[povId] !== 'object') map[povId] = {};
-  const cleaned = (aliasName || '').trim();
-  if (cleaned) map[povId][charId] = cleaned;
-  else delete map[povId][charId];
-}
-
-function editRoomNameInline() {
-  const room = getRoom(state.activeRoomId);
-  if (!room) return;
-
-  if (room.isCloud) {
-    showToast('Cloud của tôi không đổi tên được nhé!');
-    return;
-  }
-
-  if (room.type === 'group') {
-    const nextName = prompt('Đổi tên nhóm:', room.name || '');
-    if (nextName === null) return;
-    room.name = nextName.trim() || 'Nhóm không tên';
-    renderAll();
-    showToast('Đã cập nhật tên nhóm');
-    if (typeof window.scheduleSaveRoomsToCloud === 'function') window.scheduleSaveRoomsToCloud();
-    return;
-  }
-
-  const povId = state.currentUserId;
-  const povName = getChar(povId).name;
-  const otherId = room.members.find(id => id !== povId) || room.members[0];
-  if (!otherId) return;
-
-  const baseName = getChar(otherId).name;
-  const map = normalizeRoomAliases(room);
-  const currentAlias = map[povId]?.[otherId] || '';
-
-  const nextAlias = prompt(
-    `[POV: ${povName}] Đặt biệt danh cho "${baseName}" trong phòng này (để trống để về tên gốc):`,
-    currentAlias
-  );
-  if (nextAlias === null) return;
-
-  setRoomCharAlias(room.id, otherId, nextAlias, povId);
-  const cleaned = nextAlias.trim();
-  renderAll();
-  showToast(cleaned ? `POV ${povName} gọi là "${cleaned}"` : `Đã về tên gốc "${baseName}"`);
-  if (typeof window.scheduleSaveRoomsToCloud === 'function') window.scheduleSaveRoomsToCloud();
-}
 
     // =========================================================
     // RENDER ALL
@@ -1303,7 +1223,7 @@ function editRoomNameInline() {
           else if (lastMsg.type === 'call') preview = `[${lastMsg.callType === 'video' ? 'Cuộc gọi video' : 'Cuộc gọi thoại'}] ${lastMsg.title}`;
           else if (lastMsg.type === 'sticker') preview = (lastMsg.senderId === state.currentUserId ? 'Bạn: ' : '') + `[Sticker ${lastMsg.text}]`;
           else {
-            const prefix = (r.type === 'group' && lastMsg.senderId !== state.currentUserId) ? `${getCharNameInRoom(lastMsg.senderId, r, state.currentUserId)}: ` : '';
+            const prefix = (r.type === 'group' && lastMsg.senderId !== state.currentUserId) ? `${getChar(lastMsg.senderId).name}: ` : '';
             preview = prefix + lastMsg.text;
           }
         }
@@ -1448,11 +1368,11 @@ function editRoomNameInline() {
         if (m.replyTo) {
           const target = msgs.find(x => x.id === m.replyTo);
           if (target) {
-            const targetName = getCharNameInRoom(target.senderId, room, state.currentUserId);
+            const targetSender = getChar(target.senderId);
             const targetPreview = target.type === 'image' ? '[Hình ảnh]' : target.text;
             replyHtml = `
               <div class="mb-1.5 pl-2.5 border-l-[3px] border-[#0068FF] bg-[#F0F2F5] rounded-r py-1.5 pr-2.5 text-[11.5px] leading-snug">
-                <div class="font-semibold text-[#081C36] leading-tight">${escapeHtml(targetName)}</div>
+                <div class="font-semibold text-[#081C36] leading-tight">${escapeHtml(targetSender.name)}</div>
                 <div class="text-[#5C6B7A] truncate max-w-[260px] mt-0.5">${escapeHtml(targetPreview)}</div>
               </div>`;
           }
@@ -1553,7 +1473,7 @@ function editRoomNameInline() {
               ${!isMe ? (showAvatar ? `<div class="shrink-0 mb-0.5">${avatarHtml(sender, 'w-7 h-7', 'text-[11px]')}</div>` : '<div class="w-7 shrink-0"></div>') : ''}
               <div class="relative flex flex-col ${isMe ? 'items-end' : 'items-start'}">
                 <div class="relative ${isSticker ? 'px-1' : (isMe ? 'bubble-me rounded-2xl rounded-tr-sm' : 'bubble-other rounded-2xl rounded-tl-sm')} ${(isCall || isCard) ? 'p-0 overflow-hidden' : (m.type === 'image' ? 'p-1.5 pb-2' : 'px-3 py-2')}">
-                 ${showName && !isCall && !isCard ? `<div class="text-[11px] font-semibold mb-0.5 text-slate-500">${escapeHtml(getCharNameInRoom(m.senderId, room, state.currentUserId))}</div>` : ''}
+                  ${showName && !isCall && !isCard ? `<div class="text-[11px] font-semibold mb-0.5 text-slate-500">${escapeHtml(sender.name)}</div>` : ''}
                   ${replyHtml}
                   ${bodyHtml}
                   ${(!isSticker && !isCall && !isCard) ? `<div class="text-[10px] text-slate-400 mt-1 text-left leading-none">${escapeHtml(m.time || '')}</div>` : ''}
@@ -1646,7 +1566,7 @@ function editRoomNameInline() {
       const target = room && room.messages.find(m => m.id === msgId);
       if (!target) return;
       state.replyToId = msgId;
-      document.getElementById('reply-preview-sender').textContent = getCharNameInRoom(target.senderId, room, state.currentUserId);
+      document.getElementById('reply-preview-sender').textContent = getChar(target.senderId).name;
       document.getElementById('reply-preview-text').textContent = target.type === 'image' ? '[Hình ảnh]' : target.text;
       document.getElementById('reply-preview-bar').classList.remove('hidden');
       document.getElementById('msg-input').focus();
@@ -2143,7 +2063,7 @@ function editRoomNameInline() {
       if (!room) return showToast('Chưa có đoạn chat nào để xuất!');
       const lines = room.messages.map(m => {
         if (m.type === 'system') return `[${m.text}]`;
-        const name = getCharNameInRoom(m.senderId, room, state.currentUserId);
+        const name = getChar(m.senderId).name;
         if (m.type === 'image') return `${name}: [Hình ảnh] ${m.text || ''}`.trim();
         return `${name}: ${m.text}`;
       });
@@ -2260,19 +2180,11 @@ function editRoomNameInline() {
       const list = [{ id: '__all__', name: 'All', isAll: true, color: '#0068FF', avatar: null }];
       const members = room ? room.members.map(id => getChar(id)) : state.characters;
       members.forEach(c => {
-        if (!c) return;
-        const displayName = room
-          ? getCharNameInRoom(c.id, room, state.currentUserId)
-          : c.name;
-        if (displayName && !list.some(x => x.name.toLowerCase() === displayName.toLowerCase())) {
-          list.push({
-            ...c,
-            name: displayName,
-            baseName: c.name
-          });
+        if (c && c.name && !list.some(x => x.name.toLowerCase() === c.name.toLowerCase())) {
+          list.push(c);
         }
       });
-      // Sort longer names first so @Biệt danh dài matches before @Biệt
+      // Sort longer names first so @Mama 💕 matches before @Mama
       return list.sort((a, b) => b.name.length - a.name.length);
     }
 
@@ -2322,10 +2234,7 @@ function editRoomNameInline() {
       const room = getRoom(state.activeRoomId);
       const candidates = getMentionCandidates(room).filter(c => {
         if (!q) return true;
-        const baseMatch = c.baseName && c.baseName.toLowerCase().includes(q);
-        return c.name.toLowerCase().includes(q)
-          || baseMatch
-          || (c.isAll && ('tất cả'.includes(q) || 'tat ca'.includes(q)));
+        return c.name.toLowerCase().includes(q) || (c.isAll && ('tất cả'.includes(q) || 'tat ca'.includes(q)));
       });
 
       if (!candidates.length) {
@@ -2337,16 +2246,13 @@ function editRoomNameInline() {
         const av = c.isAll
           ? `<div class="w-6 h-6 rounded-full bg-[#E5F0FF] text-[#0068FF] flex items-center justify-center text-[11px] font-bold shrink-0">@</div>`
           : avatarHtml(c, 'w-6 h-6', 'text-[10px]');
-        const hasAlias = !c.isAll && c.baseName && c.baseName !== c.name;
-        const sub = c.isAll
-          ? 'Báo cả nhóm'
-          : (hasAlias ? `Gốc: ${c.baseName}` : (c.id === state.currentUserId ? 'Tôi' : 'Nhân vật'));
+        const sub = c.isAll ? 'Báo cả nhóm' : (c.id === state.currentUserId ? 'Tôi' : 'Nhân vật');
         const safeName = c.name.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
         return `
           <button type="button" onclick="insertMention('${safeName}')" class="flex items-center gap-2 pl-1 pr-2.5 py-1 rounded-full bg-slate-50 hover:bg-[#E5F0FF] border border-slate-200 hover:border-[#67a6ff] transition shrink-0">
             ${av}
             <span class="text-[12px] font-medium text-[#081C36]">@${escapeHtml(c.name)}</span>
-            <span class="text-[10px] text-slate-400">${escapeHtml(sub)}</span>
+            <span class="text-[10px] text-slate-400">${sub}</span>
           </button>`;
       }).join('');
 
